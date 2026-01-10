@@ -129,7 +129,19 @@ class ResultsScreen(tk.Frame):
                     with open(file_path, 'w') as f:
                         json.dump(data, f, indent=2)
                     
-                    messagebox.showinfo("Success", f"Results downloaded successfully!\n\nFile saved to:\n{file_path}")
+                    # Clear all data after successful save - fresh system
+                    self.controller.matches = []
+                    self.controller.teams_pool = []
+                    self.controller.saved_matches_count = 0
+                    
+                    # Clear the matches.json file
+                    with open('data/matches.json', 'w') as f:
+                        json.dump([], f, indent=4)
+                    
+                    messagebox.showinfo("Success", f"Results downloaded successfully!\n\nSystem cleared for new tournament.")
+                    
+                    # Refresh the screen to show empty state
+                    self.refresh()
                 except Exception as e:
                     messagebox.showerror("Error", f"Failed to download results:\n{str(e)}")
         
