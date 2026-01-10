@@ -1,6 +1,8 @@
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, filedialog, messagebox
 from PIL import Image, ImageTk
+import json
+from datetime import datetime
 
 class ResultsScreen(tk.Frame):
     def __init__(self, parent, controller):
@@ -63,6 +65,86 @@ class ResultsScreen(tk.Frame):
         self.current_page = page
         self.refresh()
 
+    def download_results_json(self):
+        """Download all matches as JSON file"""
+        if not self.controller.matches:
+            messagebox.showwarning("No Data", "No matches to download!")
+            return
+        
+        # Create a dialog to ask for title
+        dialog = tk.Toplevel(self)
+        dialog.title("Download Results")
+        dialog.geometry("400x150")
+        dialog.transient(self.winfo_toplevel())
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # Center the dialog on screen
+        dialog.update_idletasks()
+        screen_width = dialog.winfo_screenwidth()
+        screen_height = dialog.winfo_screenheight()
+        window_width = 400
+        window_height = 150
+        x = (screen_width // 2) - (window_width // 2)
+        y = (screen_height // 2) - (window_height // 2)
+        dialog.geometry(f"400x150+{x}+{y}")
+        
+        # Label
+        tk.Label(dialog, text="Enter the title for this tournament result:", 
+                font=("Helvetica", 11), fg="#5D318F").pack(pady=10)
+        
+        # Entry field
+        title_entry = tk.Entry(dialog, font=("Helvetica", 10), width=40)
+        title_entry.pack(pady=5, padx=20)
+        title_entry.focus()
+        
+        def on_confirm():
+            title = title_entry.get().strip()
+            if not title:
+                messagebox.showwarning("Empty Title", "Please enter a title!")
+                return
+            
+            dialog.destroy()
+            
+            # Open file dialog to select save location
+            file_name = f"{title}_tournament_results_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+            file_path = filedialog.asksaveasfilename(
+                defaultextension=".json",
+                filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+                initialfile=file_name
+            )
+            
+            if file_path:
+                try:
+                    # Create a structured data with metadata
+                    data = {
+                        "tournament_title": title,
+                        "tournament_name": "Happy Hour Futsal Tournament",
+                        "generated_at": datetime.now().isoformat(),
+                        "total_matches": len(self.controller.matches),
+                        "matches": self.controller.matches
+                    }
+                    
+                    # Write to file
+                    with open(file_path, 'w') as f:
+                        json.dump(data, f, indent=2)
+                    
+                    messagebox.showinfo("Success", f"Results downloaded successfully!\n\nFile saved to:\n{file_path}")
+                except Exception as e:
+                    messagebox.showerror("Error", f"Failed to download results:\n{str(e)}")
+        
+        # Buttons frame
+        btn_frame = tk.Frame(dialog)
+        btn_frame.pack(pady=15)
+        
+        tk.Button(btn_frame, text="Download", font=("Helvetica", 10, "bold"),
+                 bg="#5D318F", fg="#FFCC00", bd=0, padx=20, pady=6,
+                 command=on_confirm).pack(side="left", padx=5)
+        
+        tk.Button(btn_frame, text="Cancel", font=("Helvetica", 10, "bold"),
+                 bg="#CCCCCC", fg="#5D318F", bd=0, padx=20, pady=6,
+                 command=dialog.destroy).pack(side="left", padx=5)
+
     def refresh(self):
         # Only refresh the content area, keep logo and nav
         # Remove old content widgets (skip first 2 which are logo and nav)
@@ -79,6 +161,7 @@ class ResultsScreen(tk.Frame):
         # Get matches for current page
         matches_on_page = self.get_matches_for_page(self.current_page)
         
+    
         if not matches_on_page:
             tk.Label(content_frame, text="No matches yet", font=("Helvetica", 14), 
                     bg="#F8F9FA", fg="#5D318F").pack(pady=50)
@@ -87,9 +170,10 @@ class ResultsScreen(tk.Frame):
             for i, m in enumerate(matches_on_page):
                 global_index = (self.current_page - 1) * self.items_per_page + i + 1
                 
-                # Match card container
-                match_container = tk.Frame(content_frame, bg="#F8F9FA")
+                # Match card container with fixed height
+                match_container = tk.Frame(content_frame, bg="#F8F9FA", height=100)
                 match_container.pack(fill="x", pady=10)
+                match_container.pack_propagate(False)
                 
                 # Match header with number
                 match_header = tk.Frame(match_container, bg="#5D318F")
@@ -101,24 +185,26 @@ class ResultsScreen(tk.Frame):
                 teams_row = tk.Frame(match_container, bg="#F8F9FA")
                 teams_row.pack(fill="both", expand=True, padx=0, pady=8)
                 
-                # Team A Card
-                team_a_card = tk.Frame(teams_row, bg="#FFFFFF", relief="solid", bd=1)
+                # Team A Card with fixed height
+                team_a_card = tk.Frame(teams_row, bg="#FFFFFF", relief="solid", bd=1, height=60)
                 team_a_card.pack(side="left", fill="both", expand=True, padx=(0, 5))
+                team_a_card.pack_propagate(False)
                 
                 tk.Label(team_a_card, text=m['team_a'], 
-                        font=("Helvetica", 16, "bold"), bg="#FFFFFF", fg="#5D318F").pack(fill="both", expand=True, padx=15, pady=12)
+                        font=("Helvetica", 14, "bold"), bg="#FFFFFF", fg="#5D318F").pack(fill="both", expand=True, padx=15, pady=8)
                 
                 # VS Separator in center
                 vs_sep = tk.Label(teams_row, text="VS", 
-                                 font=("Impact", 18, "bold"), bg="#F8F9FA", fg="#D8248C")
+                                 font=("Impact", 16, "bold"), bg="#F8F9FA", fg="#D8248C")
                 vs_sep.pack(side="left", padx=10)
                 
-                # Team B Card
-                team_b_card = tk.Frame(teams_row, bg="#FFFFFF", relief="solid", bd=1)
+                # Team B Card with fixed height
+                team_b_card = tk.Frame(teams_row, bg="#FFFFFF", relief="solid", bd=1, height=60)
                 team_b_card.pack(side="left", fill="both", expand=True, padx=(5, 0))
+                team_b_card.pack_propagate(False)
                 
                 tk.Label(team_b_card, text=m['team_b'], 
-                        font=("Helvetica", 16, "bold"), bg="#FFFFFF", fg="#5D318F").pack(fill="both", expand=True, padx=15, pady=12)
+                        font=("Helvetica", 14, "bold"), bg="#FFFFFF", fg="#5D318F").pack(fill="both", expand=True, padx=15, pady=8)
         
         # Footer with pagination and buttons
         footer_frame = tk.Frame(self, bg="#F8F9FA")
@@ -154,7 +240,16 @@ class ResultsScreen(tk.Frame):
                  bg=next_color, fg=next_fg, bd=0, padx=12, pady=6, state=next_state,
                  command=lambda: self.show_page(self.current_page + 1)).pack(side="left", padx=5)
         
-        # Back button (right side)
-        tk.Button(footer_frame, text="← BACK TO DRAW", font=("Helvetica", 11, "bold"), 
+        # Right side buttons frame
+        right_buttons_frame = tk.Frame(footer_frame, bg="#F8F9FA")
+        right_buttons_frame.pack(side="right", pady=10)
+        
+        # Download JSON button
+        tk.Button(right_buttons_frame, text="⬇ DOWNLOAD JSON", font=("Helvetica", 10, "bold"), 
+                 bg="#5D318F", fg="#FFCC00", bd=0, padx=15, pady=8,
+                 command=self.download_results_json).pack(side="left", padx=5)
+        
+        # Back button
+        tk.Button(right_buttons_frame, text="← BACK TO DRAW", font=("Helvetica", 11, "bold"), 
                  bg="#FFCC00", fg="#5D318F", bd=0, padx=25, pady=10,
-                 command=lambda: self.controller.show_frame("DrawScreen")).pack(side="right", pady=10)
+                 command=lambda: self.controller.show_frame("DrawScreen")).pack(side="left", padx=5)

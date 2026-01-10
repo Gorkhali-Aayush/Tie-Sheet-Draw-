@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import messagebox, Toplevel
 import random
+import json
+import os
 from PIL import Image, ImageTk
 import threading
 import time
@@ -44,6 +46,10 @@ class DrawScreen(tk.Frame):
         tk.Button(btn_frame, text="VIEW RESULTS", font=("Helvetica", 10, "bold"),
                   bg="#FFCC00", fg="#5D318F", bd=0, padx=20, pady=8,
                   command=lambda: controller.show_frame("ResultsScreen")).pack(side="left", padx=5)
+        
+        tk.Button(btn_frame, text="ALL TEAMS", font=("Helvetica", 10, "bold"),
+                  bg="#D8248C", fg="#FFFFFF", bd=0, padx=20, pady=8,
+                  command=lambda: controller.show_frame("AllTeamsScreen")).pack(side="left", padx=5)
         
         tk.Button(btn_frame, text="INTRO", font=("Helvetica", 10, "bold"),
                   bg="#FFFFFF", fg="#5D318F", bd=0, padx=20, pady=8,
@@ -219,7 +225,7 @@ class DrawScreen(tk.Frame):
         # IMPROVED animation sequence with smooth transitions
         animations = [
             # Quick intro
-            {"font": ("Helvetica", 20), "fg": "#FFCC00", "text": "🎯", "duration": 0.3},
+            {"font": ("Helvetica", 20), "fg": "#FFFFFF", "text": "🎯", "duration": 0.3},
             # Progressive reveal with emojis
             {"font": ("Helvetica", 22), "fg": "#FF6B6B", "text": "🎯 🎯", "duration": 0.3},
             {"font": ("Helvetica", 24), "fg": "#FFD700", "text": "🎯 🎯 🎯", "duration": 0.3},
@@ -235,7 +241,7 @@ class DrawScreen(tk.Frame):
             {"font": ("Helvetica", 22, "bold"), "fg": "#FFCC00", "text": f"{team_name.upper()}", "duration": 0.3},
             {"font": ("Helvetica", 20, "bold"), "fg": "#FFCC00", "text": f"{team_name.upper()}", "duration": 0.2},
             # Final reveal with badge
-            {"font": ("Helvetica", 24, "bold"), "fg": "#FFCC00", "text": f"✅\n{team_name.upper()}", "duration": 0.6},
+            {"font": ("Helvetica", 24, "bold"), "fg": "#FFFFFF", "text": f"✅\n{team_name.upper()}", "duration": 0.6},
         ]
         
         def run_animation(index=0):
@@ -245,7 +251,7 @@ class DrawScreen(tk.Frame):
                 popup.after(int(anim["duration"] * 1000), lambda: run_animation(index + 1))
             else:
                 # Final state with checkmark
-                anim_label.config(font=("Helvetica", 28, "bold"), fg="#FFCC00", 
+                anim_label.config(font=("Helvetica", 28, "bold"), fg="#ffffff", 
                                 text=f"✅\n{team_name.upper()}")
                 # Enable close button after animation completes
                 close_btn.config(state="normal")
@@ -306,6 +312,106 @@ class DrawScreen(tk.Frame):
         self.controller.save_matches()
         self.refresh()
 
+    def open_add_teams_dialog(self):
+        """Open dialog to add teams line by line"""
+        dialog = tk.Toplevel(self)
+        dialog.title("Add Teams")
+        dialog.geometry("500x600")
+        dialog.transient(self.winfo_toplevel())
+        dialog.grab_set()
+        dialog.resizable(False, False)
+        
+        # Center the dialog
+        dialog.update_idletasks()
+        screen_width = dialog.winfo_screenwidth()
+        screen_height = dialog.winfo_screenheight()
+        x = (screen_width // 2) - (250)
+        y = (screen_height // 2) - (300)
+        dialog.geometry(f"+{x}+{y}")
+        
+        # Header
+        header_frame = tk.Frame(dialog, bg="#5D318F", height=60)
+        header_frame.pack(fill="x")
+        header_frame.pack_propagate(False)
+        
+        tk.Label(header_frame, text="➕ ADD TEAMS", font=("Helvetica", 14, "bold"), 
+                bg="#5D318F", fg="#FFCC00").pack(pady=15)
+        
+        # Instructions
+        tk.Label(dialog, text="Enter team names (one per line):", font=("Helvetica", 10), 
+                fg="#5D318F", bg="#F8F9FA").pack(pady=10)
+        
+        # Text area with scrollbar
+        text_frame = tk.Frame(dialog, bg="#F8F9FA")
+        text_frame.pack(fill="both", expand=True, padx=20, pady=10)
+        
+        scrollbar = tk.Scrollbar(text_frame)
+        scrollbar.pack(side="right", fill="y")
+        
+        text_area = tk.Text(text_frame, font=("Helvetica", 11), wrap="word", 
+                           yscrollcommand=scrollbar.set, bg="#FFFFFF", fg="#2D2D2D")
+        text_area.pack(side="left", fill="both", expand=True)
+        scrollbar.config(command=text_area.yview)
+        
+        # Button frame
+        button_frame = tk.Frame(dialog, bg="#F8F9FA")
+        button_frame.pack(fill="x", padx=20, pady=20)
+        
+        def save_teams():
+            content = text_area.get("1.0", tk.END).strip()
+            if not content:
+                messagebox.showwarning("Empty", "Please enter at least one team name!")
+                return
+            
+            # Parse teams from text (one per line)
+            teams = [team.strip() for team in content.split('\n') if team.strip()]
+            
+            if not teams:
+                messagebox.showwarning("Empty", "Please enter at least one team name!")
+                return
+            
+            # Remove duplicates while maintaining order
+            seen = set()
+            unique_teams = []
+            for team in teams:
+                if team not in seen:
+                    unique_teams.append(team)
+                    seen.add(team)
+            
+            try:
+                # Load existing teams if any
+                existing_teams = []
+                if os.path.exists('data/teams.json'):
+                    with open('data/teams.json', 'r') as f:
+                        try:
+                            existing_teams = json.load(f)
+                        except:
+                            existing_teams = []
+                
+                # Merge teams (avoid duplicates)
+                all_teams = list(dict.fromkeys(existing_teams + unique_teams))
+                
+                # Save to teams.json
+                with open('data/teams.json', 'w') as f:
+                    json.dump(all_teams, f, indent=2)
+                
+                # Reload teams in the controller
+                self.controller.load_data_securely()
+                
+                messagebox.showinfo("Success", f"Successfully added {len(unique_teams)} team(s)!")
+                dialog.destroy()
+                self.refresh()
+            except Exception as e:
+                messagebox.showerror("Error", f"Failed to save teams: {str(e)}")
+        
+        tk.Button(button_frame, text="✓ ADD TEAMS", font=("Helvetica", 11, "bold"),
+                 bg="#5D318F", fg="#FFCC00", bd=0, padx=20, pady=8,
+                 command=save_teams).pack(side="left", padx=5)
+        
+        tk.Button(button_frame, text="✕ CANCEL", font=("Helvetica", 11, "bold"),
+                 bg="#CCCCCC", fg="#5D318F", bd=0, padx=20, pady=8,
+                 command=dialog.destroy).pack(side="left", padx=5)
+
     def refresh(self):
         # Clear all frames
         for w in self.remaining_frame.winfo_children(): 
@@ -313,33 +419,81 @@ class DrawScreen(tk.Frame):
         for w in self.randomized_frame.winfo_children(): 
             w.destroy()
         
-        # Update remaining teams list
-        for team in self.controller.teams_pool:
-            team_frame = tk.Frame(self.remaining_frame, bg="#F8F9FA", pady=10, padx=15)
-            team_frame.pack(fill="x", pady=5)
+        # Check if no teams are available
+        if not self.controller.teams_pool and not self.controller.matches:
+            # Show "Add Teams" button
+            empty_message = tk.Frame(self.remaining_frame, bg="#FFFFFF")
+            empty_message.pack(fill="both", expand=True, padx=20, pady=50)
+            
+            tk.Label(empty_message, text="📋 NO TEAMS AVAILABLE", font=("Helvetica", 14, "bold"), 
+                    bg="#FFFFFF", fg="#5D318F").pack(pady=10)
+            
+            tk.Label(empty_message, text="Click below to add teams to the system", font=("Helvetica", 10), 
+                    bg="#FFFFFF", fg="#2D2D2D").pack(pady=5)
+            
+            tk.Button(empty_message, text="➕ ADD TEAMS", font=("Helvetica", 12, "bold"),
+                     bg="#5D318F", fg="#FFCC00", bd=0, padx=25, pady=12, 
+                     command=self.open_add_teams_dialog).pack(pady=20)
+            
+            self.remaining_frame.update_idletasks()
+            self.remaining_canvas.config(scrollregion=self.remaining_canvas.bbox("all"))
+            return
+        
+        # Create grid for remaining teams (3 columns)
+        remaining_grid = tk.Frame(self.remaining_frame, bg="#FFFFFF")
+        remaining_grid.pack(fill="x", padx=0, pady=0)
+        
+        # Configure columns to not expand beyond content
+        remaining_grid.grid_columnconfigure(0, weight=0)
+        remaining_grid.grid_columnconfigure(1, weight=0)
+        remaining_grid.grid_columnconfigure(2, weight=0)
+        
+        # Update remaining teams list with 3-column grid layout
+        for idx, team in enumerate(self.controller.teams_pool):
+            col = idx % 3
+            row = idx // 3
+            
+            team_frame = tk.Frame(remaining_grid, bg="#FFFFFF")
+            team_frame.grid(row=row, column=col, sticky="w", padx=0, pady=0)
             
             # Make team labels clickable
-            team_label = tk.Label(team_frame, text=team, font=("Helvetica", 12), 
-                                 bg="#F8F9FA", fg="#5D318F", cursor="hand2")
-            team_label.pack(anchor="w")
+            team_label = tk.Label(team_frame, text=team, font=("Helvetica", 9), 
+                                 bg="#FFFFFF", fg="#5D318F", cursor="hand2", justify="left", width=15, anchor="w")
+            team_label.pack(anchor="w", pady=3, padx=8)
             team_label.bind("<Button-1>", lambda e, t=team: self.assign_team_to_input(t))
             
             # Add hover effect
             team_label.bind("<Enter>", lambda e, l=team_label: l.config(fg="#FFCC00"))
             team_label.bind("<Leave>", lambda e, l=team_label: l.config(fg="#5D318F"))
+            
+            remaining_grid.grid_rowconfigure(row, weight=0)
         
-        # Update randomized teams list - Display each team individually
+        # Create grid for randomized teams (3 columns)
+        randomized_grid = tk.Frame(self.randomized_frame, bg="#FFFFFF")
+        randomized_grid.pack(fill="x", padx=0, pady=0)
+        
+        # Configure columns to not expand beyond content
+        randomized_grid.grid_columnconfigure(0, weight=0)
+        randomized_grid.grid_columnconfigure(1, weight=0)
+        randomized_grid.grid_columnconfigure(2, weight=0)
+        
+        # Update randomized teams list with 3-column grid layout
         randomized_teams = []
         for m in self.controller.matches:
             randomized_teams.append(m['team_a'])
             randomized_teams.append(m['team_b'])
         
         for i, team in enumerate(randomized_teams):
-            team_frame = tk.Frame(self.randomized_frame, bg="#F8F9FA", pady=10, padx=15)
-            team_frame.pack(fill="x", pady=5)
+            col = i % 3
+            row = i // 3
             
-            tk.Label(team_frame, text=team, font=("Helvetica", 12), 
-                     bg="#F8F9FA", fg="#5D318F").pack(anchor="w")
+            team_frame = tk.Frame(randomized_grid, bg="#FFFFFF")
+            team_frame.grid(row=row, column=col, sticky="w", padx=0, pady=0)
+            
+            # Team label
+            team_label = tk.Label(team_frame, text=team, font=("Helvetica", 9), 
+                     bg="#FFFFFF", fg="#5D318F", justify="left", width=15, anchor="w")
+            team_label.pack(anchor="w", side="left", pady=3, padx=8)
             
             # Find which match this team belongs to for deletion
             match_idx = None
@@ -349,8 +503,11 @@ class DrawScreen(tk.Frame):
                     break
             
             if match_idx is not None:
-                tk.Button(team_frame, text="REMOVE", font=("Helvetica", 8), bg="#F8F9FA", fg="#D8248C", 
-                          bd=0, command=lambda idx=match_idx: self.delete_match(idx)).pack(anchor="e")
+                remove_btn = tk.Button(team_frame, text="✕", font=("Helvetica", 8, "bold"), bg="#FFFFFF", fg="#D8248C", 
+                          bd=0, command=lambda idx=match_idx: self.delete_match(idx), padx=3)
+                remove_btn.pack(anchor="e", side="right", pady=3)
+            
+            randomized_grid.grid_rowconfigure(row, weight=0)
         
         # Update scroll regions
         self.remaining_frame.update_idletasks()

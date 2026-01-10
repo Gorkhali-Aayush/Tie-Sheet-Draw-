@@ -25,7 +25,7 @@ class IntroScreen(tk.Frame):
                  font=("Helvetica", 32, "bold"), bg="white", fg="#5D318F").pack()
         
         tk.Label(self, text="Tie Sheet Draw", 
-                 font=("Helvetica", 12), bg="white", fg="#808285").pack(pady=10)
+                 font=("Helvetica", 20), bg="white", fg="#808285").pack(pady=10)
 
         # Premium Button
         btn = tk.Button(self, text="START THE DRAW", font=("Helvetica", 12, "bold"),
